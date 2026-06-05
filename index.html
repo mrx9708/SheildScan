@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Phishing Detector</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; padding-top: 50px; }
+        .card { background: #1e293b; padding: 2rem; border-radius: 12px; width: 600px; box-shadow: 0 10px 15px rgba(0,0,0,0.3); }
+        input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .result-item { margin-top: 20px; padding: 15px; border-radius: 8px; background: #334155; }
+        .bad { color: #f87171; font-weight: bold; }
+        .good { color: #4ade80; font-weight: bold; }
+        .chart-container { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>ShieldScan AI</h2>
+        <p>Phishing detection via AI + VirusTotal</p>
+        <form id="scanForm">
+            <input type="text" id="urlInput" placeholder="Enter URL (e.g., https://secure-login.com)" required>
+            <button type="submit">Analyze Threat</button>
+        </form>
+
+        <div id="display" style="display:none;">
+            <div class="result-item">
+                <strong>AI Structural Analysis:</strong> <span id="aiVerdict"></span> (<span id="aiConfidence"></span>% confidence)
+            </div>
+            <div class="chart-container">
+                <div id="aiChart"></div>
+            </div>
+            <div class="result-item">
+                <strong>VirusTotal Reputation Analysis</strong>
+            </div>
+            <div class="chart-container">
+                <div id="vtChart"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('scanForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const display = document.getElementById('display');
+            
+            display.style.display = "block";
+            display.innerHTML = `
+                <div class="result-item">Processing Analysis...</div>
+                <div class="chart-container"><div id="aiChart"></div></div>
+                <div class="chart-container"><div id="vtChart"></div></div>
+            `;
+
+            const formData = new FormData();
+            formData.append('url', document.getElementById('urlInput').value);
+
+            const res = await fetch('/scan', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.error) {
+                display.innerHTML = `<div class="result-item bad">${data.error}</div>`;
+                return;
+            }
+
+            // Update display with results
+            display.innerHTML = `
+                <div class="result-item">
+                    <strong>AI Structural Analysis:</strong> <span id="aiVerdict" class="${data.ai_verdict === 'Suspicious' ? 'bad' : 'good'}">${data.ai_verdict}</span> (<span id="aiConfidence">${data.ai_confidence}</span>% confidence)
+                </div>
+                <div class="chart-container">
+                    <div id="aiChart"></div>
+                </div>
+                <div class="result-item">
+                    <strong>VirusTotal Reputation Analysis</strong>
+                </div>
+                <div class="chart-container">
+                    <div id="vtChart"></div>
+                </div>
+            `;
+
+            // AI Confidence Gauge Chart
+            const aiData = [{
+                type: "indicator",
+                mode: "gauge+number",
+                value: data.ai_confidence,
+                title: { text: "AI Confidence (%)", font: { size: 16, color: 'white' } },
+                gauge: {
+                    axis: { range: [0, 100], tickwidth: 1, tickcolor: "white" },
+                    bar: { color: data.ai_verdict === 'Suspicious' ? "#f87171" : "#4ade80" },
+                    bgcolor: "#334155",
+                    borderwidth: 2,
+                    bordercolor: "white",
+                    steps: [
+                        { range: [0, 50], color: "#4ade80" },
+                        { range: [50, 100], color: "#f87171" }
+                    ]
+                }
+            }];
+            const aiLayout = {
+                paper_bgcolor: '#334155',
+                font: { color: 'white' },
+                margin: { t: 50, b: 0, l: 50, r: 50 }
+            };
+            Plotly.newPlot('aiChart', aiData, aiLayout, {responsive: true});
+
+            // VirusTotal Bar Chart
+            const vtStats = data.vt_stats;
+            const vtData = [{
+                x: ['Harmless', 'Suspicious', 'Malicious'],
+                y: [vtStats.harmless || 0, vtStats.suspicious || 0, vtStats.malicious || 0],
+                type: 'bar',
+                marker: {
+                    color: ['#4ade80', '#fbbf24', '#f87171']
+                }
+            }];
+            const vtLayout = {
+                title: 'VirusTotal Analysis Results',
+                paper_bgcolor: '#334155',
+                plot_bgcolor: '#334155',
+                font: { color: 'white' },
+                xaxis: { tickfont: { color: 'white' } },
+                yaxis: { tickfont: { color: 'white' } },
+                margin: { t: 50, b: 50, l: 50, r: 50 }
+            };
+            Plotly.newPlot('vtChart', vtData, vtLayout, {responsive: true});
+        };
+    </script>
+</body>
+</html>
